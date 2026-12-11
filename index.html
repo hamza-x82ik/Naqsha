@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Naqsha | نقشہ — AI-Powered Home Design for Everyone</title>
+  <meta name="description" content="Naqsha: describe your home in English, Urdu or Roman Urdu and see a conceptual 2D floor plan, 3D model and walkthrough. AI concept only.">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+
+  <!-- Three.js pinned to ONE release (0.160.0) for both core and addons. -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+
+  <!-- ================= HEADER ================= -->
+  <header class="app-header">
+    <div class="brand">
+      <img src="assets/logo.svg" alt="Naqsha logo" class="brand-logo" width="44" height="44">
+      <div>
+        <h1 class="brand-name">Naqsha <span class="brand-sep">|</span> <span class="urdu" lang="ur" dir="rtl">نقشہ</span></h1>
+        <p class="brand-tagline">Describe your home. See your future. <span class="tagline-ur">Apna ghar, apni soch, apna naqsha.</span></p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="aiStatus" class="status-pill status-warn" role="status" aria-live="polite">API key required</span>
+      <button id="settingsBtn" class="btn btn-ghost" type="button">⚙ Settings</button>
+    </div>
+  </header>
+
+  <div class="disclaimer-bar" role="note">
+    <strong>AI concept only — not an architect-approved or structural design.</strong>
+    <span>Measurements are conceptual and must be verified by a qualified architect/engineer before any construction.</span>
+  </div>
+
+  <main class="layout">
+
+    <!-- ================= LEFT CONTROL PANEL ================= -->
+    <aside class="panel controls" aria-label="Design inputs">
+
+      <section class="card">
+        <h2>1. Plot size</h2>
+        <div class="preset-row" role="group" aria-label="Typical plot size presets">
+          <button type="button" class="chip preset" data-width="25" data-length="45">5 marla<small>25 × 45 ft</small></button>
+          <button type="button" class="chip preset" data-width="35" data-length="65">10 marla<small>35 × 65 ft</small></button>
+          <button type="button" class="chip preset" data-width="50" data-length="90">1 kanal<small>50 × 90 ft</small></button>
+        </div>
+        <p class="hint">Typical example sizes only, not official measurements. Marla dimensions vary by city and housing society — edit them to match your plot.</p>
+        <div class="field-row">
+          <div class="field">
+            <label for="plotWidth">Width / front (ft)</label>
+            <input id="plotWidth" type="number" min="10" max="150" step="0.5" value="25" inputmode="decimal">
+          </div>
+          <div class="field">
+            <label for="plotLength">Length / depth (ft)</label>
+            <input id="plotLength" type="number" min="10" max="150" step="0.5" value="45" inputmode="decimal">
+          </div>
+        </div>
+        <p class="plot-area">Plot area: <strong id="plotArea">1,125 sq ft</strong></p>
+        <p id="plotError" class="field-error" role="alert"></p>
+      </section>
+
+      <section class="card">
+        <h2>2. Describe your home</h2>
+        <label for="requirements">Requirements — English, اردو or Roman Urdu</label>
+        <textarea id="requirements" dir="auto" rows="5" maxlength="1000"
+          placeholder="e.g. Mujhe 2 bedrooms, 2 bathrooms, aik kitchen, TV lounge aur samnay car porch chahiye."></textarea>
+        <div class="char-count"><span id="charCount">0</span>/1000</div>
+        <p class="hint">Try an example (fills the box — no AI request is made):</p>
+        <div class="example-row">
+          <button type="button" class="chip example" data-example="small">Small family</button>
+          <button type="button" class="chip example" data-example="privacy">Privacy-focused</button>
+          <button type="button" class="chip example" data-example="budget">Budget-friendly</button>
+          <button type="button" class="chip example" data-example="urdu" lang="ur">اردو مثال</button>
+        </div>
+        <p class="privacy-note">🔒 Do not enter names, addresses, phone numbers or other personal details. When you click <strong>Generate Design</strong>, your plot size and requirements are sent to Google Gemini.</p>
+      </section>
+
+      <section class="card actions">
+        <button id="generateBtn" class="btn btn-primary btn-block" type="button">✦ Generate Design</button>
+        <div class="btn-row">
+          <button id="sampleBtn" class="btn btn-secondary" type="button">Load Sample</button>
+          <button id="resetBtn" class="btn btn-ghost" type="button">Reset inputs</button>
+        </div>
+        <p id="formMessage" class="form-message" role="alert" aria-live="assertive"></p>
+        <p class="hint">No API key? <strong>Load Sample</strong> shows a built-in, hand-made layout without calling Gemini.
+          To generate real AI layouts, add a free Gemini API key in <button type="button" id="settingsLink" class="link-btn">Settings</button>.</p>
+      </section>
+    </aside>
+
+    <!-- ================= MAIN WORKSPACE ================= -->
+    <section class="panel workspace" id="workspace" aria-label="Design viewer">
+      <div class="workspace-top">
+        <div class="tabs" role="tablist" aria-label="View mode">
+          <button type="button" role="tab" id="tab2d" class="tab active" aria-selected="true" aria-controls="view2d">2D Plan</button>
+          <button type="button" role="tab" id="tab3d" class="tab" aria-selected="false" aria-controls="view3d">3D View</button>
+        </div>
+        <div id="sourceBadge" class="source-badge">No layout yet</div>
+      </div>
+
+      <div class="toolbar">
+        <button id="downloadPngBtn" class="btn btn-small" type="button">⬇ 2D Plan (PNG)</button>
+        <button id="downloadJsonBtn" class="btn btn-small" type="button">⬇ Layout JSON</button>
+        <button id="fullscreenBtn" class="btn btn-small" type="button">⛶ Fullscreen</button>
+        <span id="toolbar3d" class="toolbar-group" hidden>
+          <button id="resetViewBtn" class="btn btn-small" type="button">⟲ Reset View</button>
+          <button id="walkBtn" class="btn btn-small btn-accent" type="button">🚶 Walk Inside</button>
+          <button id="vrBtn" class="btn btn-small" type="button" hidden>VR (experimental)</button>
+          <span id="vrNote" class="toolbar-note"></span>
+        </span>
+      </div>
+
+      <div class="viewport">
+        <div id="view2d" class="view" role="tabpanel" aria-labelledby="tab2d">
+          <canvas id="planCanvas" role="img" aria-label="2D concept floor plan"></canvas>
+        </div>
+
+        <div id="view3d" class="view" role="tabpanel" aria-labelledby="tab3d" hidden>
+          <div id="threeContainer" class="three-container"></div>
+          <div id="threeMessage" class="three-message" hidden></div>
+
+          <div id="walkOverlay" class="walk-overlay" hidden>
+            <div class="walk-card">
+              <h3>Walk inside</h3>
+              <ul>
+                <li><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> — move (arrow keys also work)</li>
+                <li><strong>Mouse</strong> — look around</li>
+                <li><kbd>Esc</kbd> — exit back to the orbit view</li>
+              </ul>
+              <p class="walk-note">You start at the front gate facing the house. Basic wall collision is on — walk through the door openings.
+                Doors and circulation are simplified.</p>
+              <div class="btn-row">
+                <button id="walkStartBtn" class="btn btn-primary" type="button">Click to start</button>
+                <button id="walkCancelBtn" class="btn btn-ghost" type="button">Cancel</button>
+              </div>
+            </div>
+          </div>
+          <div id="walkHud" class="walk-hud" hidden>WASD move · Mouse look · Esc exit</div>
+          <span id="vrButtonHolder" hidden></span>
+        </div>
+      </div>
+      <p id="viewHint" class="view-hint">Street (front) is at the bottom of the plan. Room numbers match the room schedule.</p>
+    </section>
+
+    <!-- ================= INFORMATION SECTION ================= -->
+    <section class="panel info" aria-label="Layout details">
+      <div class="stats-grid">
+        <div class="stat"><span class="stat-label">Rooms</span><span id="statRooms" class="stat-value">—</span></div>
+        <div class="stat"><span class="stat-label">Plot area</span><span id="statPlot" class="stat-value">—</span></div>
+        <div class="stat"><span class="stat-label">Covered room area</span><span id="statCovered" class="stat-value">—</span></div>
+        <div class="stat"><span class="stat-label">Open area (lawn, porch)</span><span id="statOpen" class="stat-value">—</span></div>
+        <div class="stat"><span class="stat-label">Unallocated</span><span id="statUnallocated" class="stat-value">—</span></div>
+      </div>
+      <p id="areaNote" class="hint">Covered = bedrooms, bathrooms, kitchen, drawing, lounge, store, other and corridors. Open = lawn and car porch (prototype assumption).
+        Unallocated = plot space not assigned to any room — not necessarily usable or buildable. Wall thickness and construction details are not included.</p>
+
+      <div class="info-grid">
+        <div class="card">
+          <h2>Room schedule</h2>
+          <div class="table-wrap">
+            <table class="room-table">
+              <thead>
+                <tr><th scope="col">#</th><th scope="col">Room</th><th scope="col">Type</th><th scope="col">Width</th><th scope="col">Length</th><th scope="col">Area</th></tr>
+              </thead>
+              <tbody id="roomTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Validation</h2>
+          <p id="validationSummary" class="validation-summary">—</p>
+          <ul id="warningList" class="warning-list"></ul>
+          <p class="hint">Validation checks basic rectangle geometry only (inside plot, overlaps, sizes, door targets). It does not check structure, building codes or professional standards.</p>
+        </div>
+
+        <div class="card">
+          <h2>AI notes</h2>
+          <p id="notesText" class="notes" dir="auto">—</p>
+          <p id="modelUsed" class="hint"></p>
+        </div>
+
+        <div class="card">
+          <h2>Edit with AI</h2>
+          <form id="editForm" class="edit-form">
+            <label for="editInput">Describe a change (English / Roman Urdu / اردو)</label>
+            <div class="edit-row">
+              <input id="editInput" type="text" dir="auto" maxlength="300" placeholder="e.g. Kitchen ko bara kar do" autocomplete="off">
+              <button id="editBtn" class="btn btn-primary" type="submit">Send</button>
+            </div>
+          </form>
+          <div class="example-row">
+            <button type="button" class="chip edit-example">Make the kitchen bigger</button>
+            <button type="button" class="chip edit-example">Add a store room</button>
+            <button type="button" class="chip edit-example">Car porch ko bara kar do</button>
+          </div>
+          <div class="btn-row">
+            <button id="undoBtn" class="btn btn-ghost btn-small" type="button" disabled>↶ Undo last edit</button>
+          </div>
+          <p id="editMessage" class="form-message" role="alert" aria-live="polite"></p>
+          <p class="hint">Each edit sends the current layout JSON and your request to Gemini, then validates the full new layout before replacing the old one.</p>
+        </div>
+
+        <div class="card">
+          <h2>Rough cost estimate</h2>
+          <label for="rateInput">Your estimated construction rate (PKR per sq ft)</label>
+          <input id="rateInput" type="number" min="0" step="100" inputmode="numeric" placeholder="Enter your own rate">
+          <p id="costResult" class="cost-result">Enter your own rate to see a rough estimate.</p>
+          <p class="hint">Rough estimate using your entered rate. Excludes professional fees, detailed material quantities and other construction costs. Naqsha does not supply construction rates.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= SETTINGS MODAL ================= -->
+  <div id="settingsModal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <h2 id="settingsTitle">Gemini API settings</h2>
+        <button id="closeSettingsBtn" class="btn btn-ghost btn-small" type="button" aria-label="Close settings">✕</button>
+      </div>
+      <ol class="steps">
+        <li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/apikey</a> and sign in with a Google account.</li>
+        <li>Click <strong>Create API key</strong> and copy it.</li>
+        <li>Paste it below and click <strong>Save key</strong>.</li>
+      </ol>
+      <label for="apiKeyInput">Gemini API key</label>
+      <div class="key-row">
+        <input id="apiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key here">
+        <button id="toggleKeyBtn" class="btn btn-small" type="button" aria-pressed="false">Show</button>
+      </div>
+      <label class="check"><input id="rememberKey" type="checkbox"> Remember on this device (stores the key in this browser's localStorage)</label>
+      <div class="btn-row">
+        <button id="saveKeyBtn" class="btn btn-primary" type="button">Save key</button>
+        <button id="testKeyBtn" class="btn btn-secondary" type="button">Test key</button>
+        <button id="removeKeyBtn" class="btn btn-ghost" type="button">Remove key</button>
+      </div>
+      <p id="keyMessage" class="form-message" role="status" aria-live="polite"></p>
+      <p class="warning-box">⚠ Storing an API key in the browser is only suitable for a local hackathon demo. It is not production-grade secret management —
+        a real product would keep the key on a secure backend. Without “Remember”, the key is kept in memory only and is forgotten when you close the tab.
+        The key is sent only to Google's Gemini API (generativelanguage.googleapis.com) in a request header.</p>
+    </div>
+  </div>
+
+  <footer class="app-footer">
+    <p><strong>AI concept only — not an architect-approved or structural design.</strong> Built for NETRONiX @ GIKI hackathon — theme “AI for the Next Billion”. No accounts, no tracking, no analytics.</p>
+    <p>3D powered by Three.js (MIT). Layouts generated by Google Gemini API when an API key is configured.</p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
